@@ -305,12 +305,19 @@ createServer(async (req, res) => {
       return (await r.json()).result ?? "0x0";
     };
     const balanceOf = "0x70a08231000000000000000000000000" + AGENT_WALLET.slice(2).toLowerCase();
-    const [usdcHex, monRes] = await Promise.all([
+    // An RPC outage must cost this one answer, not the whole service: an unhandled rejection here
+    // used to exit the process, and every page view restarted the crash.
+    let usdcHex, monRes;
+    try {
+      [usdcHex, monRes] = await Promise.all([
       call(USDC, balanceOf),
       fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
                    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBalance",
                                           params: [AGENT_WALLET, "latest"] }) }).then((r) => r.json()),
-    ]);
+      ]);
+    } catch (e) {
+      return json(res, 503, { address: AGENT_WALLET, error: "balance lookup failed, try again shortly" });
+    }
     return json(res, 200, {
       address: AGENT_WALLET,
       usdc: Number(BigInt(usdcHex || "0x0")) / 1e6,
